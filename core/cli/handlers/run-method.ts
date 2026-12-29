@@ -169,29 +169,67 @@ export async function runMethod(
     let result: McpResponse;
     let appInfo: CliAppInfo | undefined;
 
-    if (args.method === "tools/list" || args.method === "tools/call") {
-      managedToolsState = new ManagedToolsState(inspectorClient);
-      managedToolsState.setMetadata(args.metadata);
-      await managedToolsState.refresh();
+    const isListMethod =
+      args.method === "tools/list" ||
+      args.method === "tools/call" ||
+      args.method === "resources/list" ||
+      args.method === "resources/templates/list" ||
+      args.method === "prompts/list" ||
+      args.method === "tasks/list";
+    let listConnectionError: Error | undefined;
+    const onListConnectionError = (ev: Event): void => {
+      listConnectionError ??= (ev as CustomEvent<Error>).detail;
+    };
+    if (isListMethod) {
+      const status = inspectorClient.getStatus();
+      if (status !== "connected") {
+        throw new Error(
+          `Connection failed before ${args.method} could run (status: ${status}).`,
+        );
+      }
+      inspectorClient.addEventListener("error", onListConnectionError);
     }
+    try {
+      if (args.method === "tools/list" || args.method === "tools/call") {
+        managedToolsState = new ManagedToolsState(inspectorClient);
+        managedToolsState.setMetadata(args.metadata);
+        await managedToolsState.refresh();
+      }
 
-    if (args.method === "resources/list") {
-      managedResourcesState = new ManagedResourcesState(inspectorClient);
-      managedResourcesState.setMetadata(args.metadata);
-      await managedResourcesState.refresh();
-    } else if (args.method === "resources/templates/list") {
-      managedResourceTemplatesState = new ManagedResourceTemplatesState(
-        inspectorClient,
-      );
-      managedResourceTemplatesState.setMetadata(args.metadata);
-      await managedResourceTemplatesState.refresh();
-    } else if (args.method === "prompts/list") {
-      managedPromptsState = new ManagedPromptsState(inspectorClient);
-      managedPromptsState.setMetadata(args.metadata);
-      await managedPromptsState.refresh();
-    } else if (args.method === "tasks/list") {
-      managedTasksState = new ManagedRequestorTasksState(inspectorClient);
-      await managedTasksState.refresh();
+      if (args.method === "resources/list") {
+        managedResourcesState = new ManagedResourcesState(inspectorClient);
+        managedResourcesState.setMetadata(args.metadata);
+        await managedResourcesState.refresh();
+      } else if (args.method === "resources/templates/list") {
+        managedResourceTemplatesState = new ManagedResourceTemplatesState(
+          inspectorClient,
+        );
+        managedResourceTemplatesState.setMetadata(args.metadata);
+        await managedResourceTemplatesState.refresh();
+      } else if (args.method === "prompts/list") {
+        managedPromptsState = new ManagedPromptsState(inspectorClient);
+        managedPromptsState.setMetadata(args.metadata);
+        await managedPromptsState.refresh();
+      } else if (args.method === "tasks/list") {
+        managedTasksState = new ManagedRequestorTasksState(inspectorClient);
+        await managedTasksState.refresh();
+      }
+
+      if (isListMethod) {
+        const status = inspectorClient.getStatus();
+        if (status !== "connected") {
+          throw (
+            listConnectionError ??
+            new Error(
+              `Connection failed during ${args.method} (status: ${status}).`,
+            )
+          );
+        }
+      }
+    } finally {
+      if (isListMethod) {
+        inspectorClient.removeEventListener("error", onListConnectionError);
+      }
     }
 
     if (args.method === "tools/list") {

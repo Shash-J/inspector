@@ -34,6 +34,15 @@ describe("runMethod", () => {
     return client;
   }
 
+  it("fails instead of returning an empty tools list when client is no longer connected (#3422)", async () => {
+    const c = await connectStdio();
+    vi.spyOn(c, "getStatus").mockReturnValue("error");
+
+    await expect(runMethod(c, { method: "tools/list" })).rejects.toThrow(
+      /Connection failed before tools\/list could run \(status: error\)\./,
+    );
+  });
+
   it("lists tools and reads initialize fields", async () => {
     const c = await connectStdio();
     const tools = await runMethod(c, { method: "tools/list" });
